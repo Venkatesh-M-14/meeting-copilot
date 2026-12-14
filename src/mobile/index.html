@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0b0f" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Meeting Copilot</title>
+    <style>
+      :root {
+        --bg: #0b0b0f;
+        --card: #16161b;
+        --line: rgba(255, 255, 255, 0.08);
+        --text: #e7e7ea;
+        --muted: #8a8a96;
+        --me: #7dd3fc;
+        --others: #c4b5fd;
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin: 0; background: var(--bg); color: var(--text);
+        font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif; }
+      body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100dvh; display: flex; flex-direction: column; }
+      header { position: sticky; top: 0; z-index: 2; background: rgba(11, 11, 15, 0.92); backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line); padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: #52525b; flex: none; }
+      .dot.rec { background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); animation: pulse 1.6s infinite; }
+      .dot.wait { background: #f59e0b; }
+      @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+      .title { font-weight: 600; font-size: 15px; }
+      .sub { color: var(--muted); font-size: 12px; }
+      .grow { flex: 1; min-width: 0; }
+      .pill { font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+      .pill.ok { color: #86efac; border-color: rgba(134, 239, 172, 0.3); }
+      .pill.bad { color: #fca5a5; border-color: rgba(252, 165, 165, 0.3); }
+      #transcript { margin: 10px 14px 0; padding: 8px 10px; border-radius: 10px; background: #111116; font-size: 13px; color: var(--muted); }
+      #transcript:empty { display: none; }
+      #transcript div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tag-me { color: var(--me); } .tag-others { color: var(--others); }
+      main { flex: 1; padding: 10px 14px 170px; }
+      .empty { text-align: center; color: var(--muted); margin-top: 40px; font-size: 14px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+      .card-h { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; cursor: pointer; }
+      .card-h .time { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; flex: none; }
+      .card-h .snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; color: #9ca3af; font-size: 12px; }
+      .card.open .snippet { display: none; }
+      .card:not(.open) .card-content { display: none; }
+      .src-pill { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px; letter-spacing: 0.02em; text-transform: none; flex: none; }
+      .src-screen { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); }
+      .src-audio { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.28); }
+      .src-typed { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.28); }
+      .del-btn { background: transparent; border: none; color: #71717a; font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 6px; flex: none; }
+      .del-btn:active { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+      .stream { width: 6px; height: 6px; border-radius: 50%; background: #38bdf8; animation: blink 1s infinite; flex: none; }
+      @keyframes blink { 50% { opacity: 0.3; } }
+      .prompt { font-style: italic; color: var(--muted); font-size: 13px; margin-top: 8px; }
+      .body { margin-top: 8px; font-size: 15.5px; line-height: 1.65; color: #e5e7eb; }
+      .body p { margin: 7px 0; }
+      .body ul { margin: 7px 0; padding-left: 0; list-style: none; }
+      .body li { display: flex; gap: 8px; margin: 6px 0; }
+      .body li::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #a1a1aa; margin-top: 10px; flex: none; }
+      .body li.todo::before { width: 12px; height: 12px; border-radius: 3px; background: none; border: 1.5px solid #71717a; margin-top: 6px; }
+      .body li.done::before { width: 12px; height: 12px; border-radius: 3px; background: rgba(52, 211, 153, 0.3); border: 1.5px solid #34d399; margin-top: 6px; }
+      .body h4 { margin: 12px 0 3px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #7dd3fc; }
+      .body code { background: rgba(255, 255, 255, 0.1); padding: 1px 5px; border-radius: 4px; font: 13px ui-monospace, Menlo, monospace; color: #bae6fd; }
+      .body pre { background: #090b10; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 11px 12px; overflow-x: auto; font: 13px/1.6 ui-monospace, Menlo, monospace; color: #f3f4f6; }
+      .js-kw { color: #c4b5fd; font-weight: 600; }
+      .js-bi { color: #67e8f9; }
+      .js-str { color: #fcd34d; }
+      .js-num { color: #fdba74; }
+      .js-cmt { color: #71717a; font-style: italic; }
+      .js-fn { color: #7dd3fc; }
+      .err { color: #fca5a5; }
+      footer { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(11, 11, 15, 0.96); backdrop-filter: blur(12px);
+        border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+      .actions { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+      .actions::-webkit-scrollbar { display: none; }
+      button { font: inherit; color: var(--text); background: #1d1d24; border: 1px solid var(--line); border-radius: 99px; padding: 8px 14px; font-size: 14px; white-space: nowrap; }
+      button:active { background: #2a2a33; }
+      button:disabled { opacity: 0.4; }
+      form { display: flex; gap: 8px; }
+      input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: #111116; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; outline: none; }
+      input:focus { border-color: rgba(255, 255, 255, 0.25); }
+      #awake { font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span id="dot" class="dot"></span>
+      <div class="grow">
+        <div class="title">Meeting Copilot</div>
+        <div id="status" class="sub">Connecting…</div>
+      </div>
+      <span id="awake" class="pill">Tap to keep awake</span>
+      <span id="conn" class="pill">offline</span>
+    </header>
+
+    <div id="transcript"></div>
+    <main id="cards"><div class="empty">Waiting for your desktop…</div></main>
+
+    <footer>
+      <div class="actions">
+        <button data-cmd="summarize">Summarize</button>
+        <button data-cmd="refine">Refine JS</button>
+        <button data-cmd="actions">Action items</button>
+        <button data-cmd="recap">Recap 15s</button>
+        <button data-cmd="clear">Clear All</button>
+      </div>
+      <form id="ask">
+        <input id="q" autocomplete="off" enterkeyhint="send" placeholder="Ask, or “note: …”" />
+        <button type="submit">Send</button>
+      </form>
+    </footer>
+
+    <script>
+      (() => {
+        'use strict';
+        // Persist the pairing token across browser refreshes and reconnects.
+        const fromUrl = new URLSearchParams(location.search).get('token');
+        if (fromUrl) {
+          try { localStorage.setItem('copilot-token', fromUrl); } catch (_) {}
+          try { sessionStorage.setItem('copilot-token', fromUrl); } catch (_) {}
+        }
+        let token = fromUrl || '';
+        if (!token) { try { token = localStorage.getItem('copilot-token') || ''; } catch (_) {} }
+        if (!token) { try { token = sessionStorage.getItem('copilot-token') || ''; } catch (_) {} }
+        if (token) {
+          try { localStorage.setItem('copilot-token', token); } catch (_) {}
+          if (!fromUrl) {
+            history.replaceState(null, '', location.pathname + '?token=' + encodeURIComponent(token));
+          }
+        }
+
+        const $ = (id) => document.getElementById(id);
+        const cardsEl = $('cards');
+        const cards = new Map(); // id -> { card, el }
+        const interim = { me: '', others: '' };
+        let finals = [];
+        let ws = null;
+        let retry = 0;
+        let appState = null;
+
+        /* ---------------- tiny markdown + JS highlighter (textContent only) ---------------- */
+        const JS_KW = new Set(['const','let','var','function','return','if','else','for','while','do','switch','case','break','continue','default','new','class','extends','super','this','async','await','try','catch','finally','throw','typeof','instanceof','in','of','import','export','from','true','false','null','undefined','void','delete']);
+        const JS_BI = new Set(['Map','Set','WeakMap','WeakSet','Array','Object','Math','Promise','JSON','Number','String','Boolean','Date','RegExp','Error','console','parseInt','parseFloat']);
+        const JS_RE = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b(?=\s*\()|\b[A-Za-z_$][\w$]*\b)/g;
+        function renderJs(pre, code) {
+          pre.replaceChildren();
+          let last = 0, m;
+          JS_RE.lastIndex = 0;
+          while ((m = JS_RE.exec(code))) {
+            if (m.index > last) pre.append(code.slice(last, m.index));
+            const tok = m[0];
+            let cls = '';
+            if (tok.startsWith('//') || tok.startsWith('/*')) cls = 'js-cmt';
+            else if (tok[0] === "'" || tok[0] === '"' || tok[0] === '`') cls = 'js-str';
+            else if (/^\d/.test(tok)) cls = 'js-num';
+            else if (JS_KW.has(tok)) cls = 'js-kw';
+            else if (JS_BI.has(tok)) cls = 'js-bi';
+            else if (/^\s*\(/.test(code.slice(m.index + tok.length, m.index + tok.length + 4))) cls = 'js-fn';
+            if (cls) { const s = document.createElement('span'); s.className = cls; s.textContent = tok; pre.append(s); }
+            else pre.append(tok);
+            last = m.index + tok.length;
+          }
+          if (last < code.length) pre.append(code.slice(last));
+        }
+        function inline(parent, text) {
+          const re = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+          let last = 0, m;
+          while ((m = re.exec(text))) {
+            if (m.index > last) parent.append(text.slice(last, m.index));
+            const el = document.createElement(m[0][0] === '`' ? 'code' : 'strong');
+            el.textContent = m[0][0] === '`' ? m[0].slice(1, -1) : m[0].slice(2, -2);
+            parent.append(el);
+            last = m.index + m[0].length;
+          }
+          if (last < text.length) parent.append(text.slice(last));
+        }
+        function renderMarkdown(el, text) {
+          el.replaceChildren();
+          const lines = text.replace(/\r/g, '').split('\n');
+          let i = 0, list = null;
+          const bullet = /^\s*([-*•]|\d+[.)])\s+/;
+          while (i < lines.length) {
+            const line = lines[i];
+            const fence = line.match(/^\s*```(\S*)/);
+            if (fence) {
+              list = null;
+              const lang = fence[1] || '';
+              const body = [];
+              i++;
+              while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
+              i++;
+              const pre = document.createElement('pre');
+              const codeStr = body.join('\n');
+              if (!lang || /^(js|javascript|mjs|cjs|jsx)$/i.test(lang)) renderJs(pre, codeStr);
+              else pre.textContent = codeStr;
+              el.append(pre);
+              continue;
+            }
+            const h = line.match(/^#{1,4}\s+(.*)/);
+            if (h) { list = null; const e = document.createElement('h4'); inline(e, h[1]); el.append(e); i++; continue; }
+            if (bullet.test(line)) {
+              if (!list) { list = document.createElement('ul'); el.append(list); }
+              const raw = line.replace(bullet, '');
+              const li = document.createElement('li');
+              const box = raw.match(/^\[( |x|X)\]\s*(.*)/);
+              if (box) li.className = box[1] === ' ' ? 'todo' : 'done';
+              const span = document.createElement('span');
+              inline(span, box ? box[2] : raw);
+              li.append(span);
+              list.append(li);
+              i++;
+              continue;
+            }
+            list = null;
+            if (line.trim()) { const p = document.createElement('p'); inline(p, line); el.append(p); }
+            i++;
+          }
+        }
+
+        /* ---------------- cards ---------------- */
+        function cardSource(card) {
+          if (card.source) return card.source;
+          if (card.kind === 'snapshot') return 'screen';
+          if (card.kind === 'recap' || card.kind === 'summary' || card.kind === 'actions') return 'audio';
+          return 'typed';
+        }
+        function cardEl(card) {
+          const el = document.createElement('div');
+          el.className = 'card open';
+          const h = document.createElement('div');
+          h.className = 'card-h';
+          const src = cardSource(card);
+          const pill = document.createElement('span');
+          pill.className = 'src-pill src-' + src;
+          pill.textContent = src === 'screen' ? '[Screen]' : src === 'audio' ? '[Audio]' : '[Typed]';
+          const title = document.createElement('span');
+          title.textContent = card.title;
+          const live = document.createElement('span');
+          live.className = 'stream';
+          const snippet = document.createElement('span');
+          snippet.className = 'snippet';
+          const time = document.createElement('span');
+          time.className = 'time';
+          time.textContent = new Date(card.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const del = document.createElement('button');
+          del.className = 'del-btn';
+          del.type = 'button';
+          del.title = 'Delete';
+          del.textContent = '×';
+          del.addEventListener('click', (e) => { e.stopPropagation(); send({ type: 'delete', id: card.id }); });
+          h.append(pill, title, live, snippet, time, del);
+          h.addEventListener('click', () => el.classList.toggle('open'));
+          el.append(h);
+
+          const wrap = document.createElement('div');
+          wrap.className = 'card-content';
+          if (card.prompt && card.kind !== 'note') {
+            const p = document.createElement('div');
+            p.className = 'prompt';
+            p.textContent = '“' + card.prompt + '”';
+            wrap.append(p);
+          }
+          const body = document.createElement('div');
+          body.className = 'body';
+          wrap.append(body);
+          el.append(wrap);
+          return { el, body, live, snippet };
+        }
+        function paint(entry) {
+          const { card, body, live, snippet } = entry;
+          live.style.display = card.status === 'streaming' ? '' : 'none';
+          snippet.textContent = card.prompt || (card.text ? card.text.replace(/\s+/g, ' ').trim().slice(0, 48) : card.title);
+          if (card.status === 'error') { body.className = 'body err'; body.textContent = card.text || card.error || 'Error'; return; }
+          if (!card.text) { body.textContent = 'Thinking…'; body.style.color = 'var(--muted)'; return; }
+          body.style.color = '';
+          renderMarkdown(body, card.text);
+        }
+        function addCard(card) {
+          if (cards.size === 0) cardsEl.replaceChildren();
+          for (const existing of cards.values()) existing.el.classList.remove('open');
+          const parts = cardEl(card);
+          const entry = { card: { ...card }, ...parts, raf: 0 };
+          cards.set(card.id, entry);
+          cardsEl.prepend(parts.el);
+          paint(entry);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        function deleteCard(id) {
+          const entry = cards.get(id);
+          if (!entry) return;
+          entry.el.remove();
+          cards.delete(id);
+          if (cards.size === 0) clearCards();
+          else {
+            const first = cardsEl.firstElementChild;
+            if (first && first.classList.contains('card')) first.classList.add('open');
+          }
+        }
+        function schedulePaint(entry) {
+          if (entry.raf) return;
+          entry.raf = requestAnimationFrame(() => { entry.raf = 0; paint(entry); });
+        }
+        function clearCards() {
+          cards.clear();
+          cardsEl.replaceChildren();
+          const e = document.createElement('div');
+          e.className = 'empty';
+          e.textContent = 'Cleared. Ask for a summary or action items.';
+          cardsEl.append(e);
+        }
+
+        /* ---------------- transcript + status ---------------- */
+        function paintTranscript() {
+          const t = $('transcript');
+          t.replaceChildren();
+          const rows = finals.slice(-2).map((l) => [l.channel, l.text, false]);
+          for (const ch of ['me', 'others']) if (interim[ch]) rows.push([ch, interim[ch], true]);
+          for (const [ch, text, isInterim] of rows) {
+            const d = document.createElement('div');
+            const tag = document.createElement('span');
+            tag.className = 'tag-' + ch;
+            tag.textContent = (ch === 'me' ? 'User' : 'Speaker') + ' ';
+            d.append(tag, text);
+            if (isInterim) d.style.fontStyle = 'italic';
+            t.append(d);
+          }
+        }
+        function paintState() {
+          const s = appState;
+          const dot = $('dot');
+          if (!s) return;
+          dot.className = 'dot' + (s.listening ? ' rec' : s.sttStatus === 'connecting' ? ' wait' : '');
+          $('status').textContent = !s.active
+            ? 'Standby'
+            : s.listening
+              ? s.systemAudio ? 'Listening · mic + call' : 'Listening · mic only'
+              : 'Not listening (start from desktop)';
+          document.querySelectorAll('[data-cmd]').forEach((b) => {
+            if (b.dataset.cmd !== 'clear') b.disabled = !s.llmConfigured;
+          });
+        }
+        function setConn(ok) {
+          const c = $('conn');
+          c.textContent = ok ? 'connected' : 'offline';
+          c.className = 'pill ' + (ok ? 'ok' : 'bad');
+        }
+
+        /* ---------------- websocket with auto-reconnect ---------------- */
+        let retryTimer = 0;
+        function connect() {
+          clearTimeout(retryTimer);
+          if (ws && ws.readyState <= 1) return;
+          const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+          ws = new WebSocket(proto + '://' + location.host + '/ws?token=' + encodeURIComponent(token));
+          ws.onopen = () => { retry = 0; setConn(true); };
+          ws.onclose = (e) => {
+            setConn(false);
+            if (e.code === 1001) { $('status').textContent = 'Companion mode turned off on desktop'; }
+            const delay = Math.min(5000, 500 * 2 ** retry++);
+            retryTimer = setTimeout(connect, delay);
+          };
+          ws.onerror = () => ws.close();
+          ws.onmessage = (msg) => {
+            let ev;
+            try { ev = JSON.parse(msg.data); } catch { return; }
+            switch (ev.type) {
+              case 'state': appState = ev.state; paintState(); break;
+              case 'history':
+                cards.clear(); cardsEl.replaceChildren();
+                if (!ev.cards.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Connected. Ask for a summary or action items.'; cardsEl.append(e); }
+                ev.cards.forEach(addCard);
+                break;
+              case 'card:start': addCard(ev.card); break;
+              case 'card:token': { const e = cards.get(ev.id); if (e) { e.card.text += ev.token; schedulePaint(e); } break; }
+              case 'card:end': { const e = cards.get(ev.id); if (e) { e.card.status = 'done'; paint(e); } break; }
+              case 'card:error': { const e = cards.get(ev.id); if (e) { e.card.status = 'error'; e.card.error = ev.error; paint(e); } break; }
+              case 'card:delete': deleteCard(ev.id); break;
+              case 'transcript':
+                if (ev.line.isFinal) { if (ev.line.text.trim()) finals = finals.slice(-5).concat(ev.line); interim[ev.line.channel] = ''; }
+                else interim[ev.line.channel] = ev.line.text;
+                paintTranscript();
+                break;
+              case 'clear': clearCards(); break;
+            }
+          };
+        }
+        function send(cmd) {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
+        }
+
+        document.querySelectorAll('[data-cmd]').forEach((b) =>
+          b.addEventListener('click', () => send({ type: b.dataset.cmd })),
+        );
+        $('ask').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const v = $('q').value.trim();
+          if (!v) return;
+          const note = v.match(/^\/?note:?\s+([\s\S]*)$/i);
+          send(note ? { type: 'note', text: note[1] } : { type: 'ask', text: v });
+          $('q').value = '';
+        });
+
+        /* ---------------- keep the screen awake ---------------- */
+        // The Screen Wake Lock API needs a secure context (HTTPS). Over plain http on the LAN most
+        // browsers hide it, so fall back to a tiny muted looping video (best effort).
+        let lock = null;
+        let video = null;
+        async function keepAwake() {
+          const pill = $('awake');
+          try {
+            if ('wakeLock' in navigator) {
+              lock = await navigator.wakeLock.request('screen');
+              lock.addEventListener('release', () => { lock = null; pill.textContent = 'Tap to keep awake'; pill.className = 'pill'; });
+              pill.textContent = 'Screen on';
+              pill.className = 'pill ok';
+              return;
+            }
+          } catch (_) { /* fall through */ }
+          try {
+            if (!video) {
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 2;
+              const ctx = canvas.getContext('2d');
+              let n = 0;
+              setInterval(() => { ctx.fillStyle = n++ % 2 ? '#000' : '#010101'; ctx.fillRect(0, 0, 2, 2); }, 1000);
+              video = document.createElement('video');
+              video.muted = true;
+              video.playsInline = true;
+              video.setAttribute('playsinline', '');
+              video.loop = true;
+              video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.01;pointer-events:none;bottom:0;left:0';
+              video.srcObject = canvas.captureStream(1);
+              document.body.append(video);
+            }
+            await video.play();
+            pill.textContent = 'Screen on (best effort)';
+            pill.className = 'pill ok';
+          } catch (_) {
+            pill.textContent = 'Turn off auto-lock';
+            pill.className = 'pill bad';
+          }
+        }
+        document.addEventListener('click', () => { if (!lock) keepAwake(); }, { passive: true });
+        $('awake').addEventListener('click', keepAwake);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            if (lock === null && $('awake').classList.contains('ok')) keepAwake();
+            connect();
+          }
+        });
+
+        connect();
+      })();
+    </script>
+  </body>
+</html>
