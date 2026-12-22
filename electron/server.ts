@@ -20,7 +20,19 @@ export interface CompanionInfo {
   port: number;
 }
 
-const ALLOWED_COMMANDS = new Set(['summarize', 'actions', 'recap', 'bullets', 'refine', 'delete', 'clear', 'reset', 'ask', 'note']);
+const ALLOWED_COMMANDS = new Set([
+  'summarize',
+  'actions',
+  'recap',
+  'bullets',
+  'refine',
+  'toggleListening',
+  'delete',
+  'clear',
+  'reset',
+  'ask',
+  'note',
+]);
 
 export function pickLanAddress(): string | null {
   // Manual override, e.g. when several networks are active: COMPANION_HOST=192.168.1.20

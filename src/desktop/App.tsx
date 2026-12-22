@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppState, Card, ClientCommand, HudView, PromptSource, RouterEvent } from '../shared/types';
-import { AudioManager } from './audio';
+import { AudioManager, type AudioLevels } from './audio';
 import { Markdown } from './Markdown';
 
 const AUTO_COLLAPSE_MS = 20_000;
@@ -54,7 +54,7 @@ const SOURCE_BADGE: Record<PromptSource, { label: string; cls: string }> = {
 };
 
 function IconButton(props: {
-  title: string;
+  label: string;
   onClick: () => void;
   active?: boolean;
   danger?: boolean;
@@ -63,8 +63,7 @@ function IconButton(props: {
 }) {
   return (
     <button
-      title={props.title}
-      aria-label={props.title}
+      aria-label={props.label}
       disabled={props.disabled}
       onClick={props.onClick}
       className={`no-drag grid h-7 w-7 place-items-center rounded-md transition-colors disabled:opacity-40 ${
@@ -80,12 +79,12 @@ function IconButton(props: {
   );
 }
 
-function Chip(props: { onClick: () => void; children: React.ReactNode; disabled?: boolean; title?: string }) {
+function Chip(props: { onClick: () => void; children: React.ReactNode; disabled?: boolean; label?: string }) {
   return (
     <button
       onClick={props.onClick}
       disabled={props.disabled}
-      title={props.title}
+      aria-label={props.label}
       className="no-drag flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-[#E5E7EB]/85 hover:border-white/20 hover:bg-white/10 hover:text-[#E5E7EB] disabled:opacity-40"
     >
       {props.children}
@@ -100,6 +99,8 @@ export default function App() {
   const [view, setView] = useState<HudView>('pill');
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [levels, setLevels] = useState<AudioLevels>({ mic: false, system: false });
+  const [liveLine, setLiveLine] = useState<{ tag: string; text: string; isFinal: boolean; channel: 'me' | 'others' } | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -112,10 +113,13 @@ export default function App() {
 
   const audio = useMemo(
     () =>
-      new AudioManager((s) => {
-        setAudioError(s.error ?? null);
-        window.copilot.reportListening(s.listening, s.systemAudio);
-      }),
+      new AudioManager(
+        (s) => {
+          setAudioError(s.error ?? null);
+          window.copilot.reportListening(s.listening, s.systemAudio);
+        },
+        (lv) => setLevels(lv),
+      ),
     [],
   );
 
@@ -249,7 +253,15 @@ export default function App() {
             return next;
           });
           break;
-        case 'transcript':
+        case 'transcript': {
+          const text = ev.line.text.trim();
+          if (text) {
+            const tag = ev.line.channel === 'me' ? '[User]' : ev.line.speaker ? `[Speaker ${ev.line.speaker}]` : '[Speaker]';
+            setLiveLine({ tag, text, isFinal: ev.line.isFinal, channel: ev.line.channel });
+          }
+          break;
+        }
+        case 'transcriptHistory':
           break;
         case 'clear':
           tokenBufRef.current.clear();
@@ -368,6 +380,7 @@ export default function App() {
           : null;
 
   const shortcutRail = [
+    { keys: prettyAccel(state.shortcuts.toggleListening), label: 'Mic / REC' },
     { keys: prettyAccel(state.shortcuts.quickAsk), label: 'Ask / Type' },
     { keys: 'Enter', label: 'Submit' },
     { keys: prettyAccel(state.shortcuts.refine), label: 'Refine JS' },
@@ -377,6 +390,28 @@ export default function App() {
     { keys: prettyAccel(state.shortcuts.clear), label: 'Hide / Clear' },
     { keys: prettyAccel(state.shortcuts.kill), label: 'Quit' },
   ];
+
+  const signalPills = listening ? (
+    <span className="flex shrink-0 items-center gap-1.5 text-[9.5px] font-medium">
+      <span className={`flex items-center gap-1 ${levels.mic ? 'text-sky-300' : 'text-zinc-500'}`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${levels.mic ? 'bg-sky-400' : 'bg-zinc-600'}`} />
+        Mic
+      </span>
+      <span
+        className={`flex items-center gap-1 ${
+          !state.systemAudio ? 'text-amber-300/80' : levels.system ? 'text-violet-300' : 'text-zinc-500'
+        }`}
+        aria-label={state.systemAudio ? 'System/video audio connected' : warningText ?? 'System audio unavailable'}
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            !state.systemAudio ? 'bg-amber-400/70' : levels.system ? 'bg-violet-400' : 'bg-zinc-600'
+          }`}
+        />
+        Sys
+      </span>
+    </span>
+  ) : null;
 
   if (view === 'hidden') {
     return <div className="pointer-events-none h-screen w-screen opacity-0" />;
@@ -401,11 +436,26 @@ export default function App() {
             {state.mode === 'mobile' ? 'MOBILE' : 'DESKTOP'}
           </span>
 
-          <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-300/90">
-            {prettyAccel(state.shortcuts.quickAsk)} Ask · {prettyAccel(state.shortcuts.refine)} Refine ·{' '}
-            {prettyAccel(state.shortcuts.snapshot)} Snap · {prettyAccel(state.shortcuts.recap)} Audio ·{' '}
-            {prettyAccel(state.shortcuts.switchMode)} Mobile · {prettyAccel(state.shortcuts.clear)} Hide
-          </span>
+          {signalPills}
+
+          {listening && liveLine ? (
+            <span className={`min-w-0 flex-1 truncate text-[11px] ${liveLine.isFinal ? 'text-zinc-200' : 'italic text-zinc-400'}`}>
+              <span className={liveLine.channel === 'me' ? 'text-sky-300 font-medium' : 'text-violet-300 font-medium'}>
+                {liveLine.tag}
+              </span>{' '}
+              {liveLine.text}
+            </span>
+          ) : warningText ? (
+            <span className="min-w-0 flex-1 truncate text-[10.5px] text-amber-300">
+              {warningText}
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-300/90">
+              {prettyAccel(state.shortcuts.toggleListening)} Mic · {prettyAccel(state.shortcuts.quickAsk)} Ask ·{' '}
+              {prettyAccel(state.shortcuts.snapshot)} Snap · {prettyAccel(state.shortcuts.recap)} Audio ·{' '}
+              {prettyAccel(state.shortcuts.switchMode)} Mobile
+            </span>
+          )}
 
           <div
             className="no-drag flex shrink-0 items-center gap-1"
@@ -413,16 +463,29 @@ export default function App() {
             onMouseLeave={() => state.clickThrough && window.copilot.setPointerCapture(false)}
           >
             <button
+              onClick={() => void (listening ? audio.stop() : audio.start())}
+              disabled={!state.sttConfigured || connecting}
+              aria-label={`${listening ? 'Stop listening' : 'Start listening ([User] + [Speaker])'} (${prettyAccel(state.shortcuts.toggleListening)})`}
+              className={`flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors disabled:opacity-40 ${
+                listening
+                  ? 'border-red-400/35 bg-red-500/20 text-red-200 hover:bg-red-500/30'
+                  : 'border-white/10 bg-white/8 text-[#E5E7EB] hover:bg-white/15'
+              }`}
+            >
+              {listening ? <MicOff size={11} /> : <Mic size={11} />}
+              {listening ? 'REC' : 'Mic'}
+            </button>
+            <button
               onClick={() => window.copilot.snapshot('')}
               disabled={!state.llmConfigured}
-              title={`Take screen snapshot (${prettyAccel(state.shortcuts.snapshot)} or ${prettyAccel(state.shortcuts.snapshotAlt)})`}
+              aria-label={`Take screen snapshot (${prettyAccel(state.shortcuts.snapshot)} or ${prettyAccel(state.shortcuts.snapshotAlt)})`}
               className="flex items-center gap-1 rounded-full border border-white/10 bg-white/8 px-2 py-1 text-[10.5px] font-medium text-[#E5E7EB] hover:bg-white/15 disabled:opacity-40"
             >
               <Camera size={11} /> Snap
             </button>
             <button
               onClick={runTest}
-              title="Expand card with a quick JS + English/Tanglish test"
+              aria-label="Expand card with a quick JS + English/Tanglish test"
               className="flex items-center gap-1 rounded-full border border-white/10 bg-white/8 px-2 py-1 text-[10.5px] font-medium text-[#E5E7EB] hover:bg-white/15"
             >
               <FlaskConical size={11} /> Test
@@ -433,13 +496,13 @@ export default function App() {
                   window.copilot.setClickThrough(false);
                   window.copilot.setPointerCapture(false);
                 }}
-                title={`Click-through active (${prettyAccel(state.shortcuts.toggleClickThrough)})`}
+                aria-label={`Click-through active (${prettyAccel(state.shortcuts.toggleClickThrough)})`}
                 className="flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-1 text-[10px] font-medium text-sky-200 hover:bg-sky-500/30"
               >
                 <Lock size={10} /> Unlock
               </button>
             )}
-            <IconButton title="Expand HUD" onClick={expandHud}>
+            <IconButton label="Expand HUD" onClick={expandHud}>
               <ChevronDown size={13} />
             </IconButton>
           </div>
@@ -463,7 +526,7 @@ export default function App() {
         <div className="drag flex h-10 shrink-0 items-center gap-2 border-b border-white/8 px-3">
           {state.clickThrough ? (
             <button
-              title={`Click-through active (${prettyAccel(state.shortcuts.toggleClickThrough)}) — click to unlock`}
+              aria-label={`Click-through active (${prettyAccel(state.shortcuts.toggleClickThrough)}) — click to unlock`}
               className="no-drag flex items-center gap-1 rounded-md bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-200"
               onMouseEnter={() => window.copilot.setPointerCapture(true)}
               onMouseLeave={() => window.copilot.setPointerCapture(false)}
@@ -486,10 +549,7 @@ export default function App() {
             <span className="text-[12px] font-semibold tracking-tight text-[#E5E7EB]">Meeting Copilot</span>
             <span className="truncate text-[10.5px] text-zinc-400">· {statusText}</span>
             {warningText && (
-              <span
-                title={warningText}
-                className="flex items-center gap-1 truncate rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300"
-              >
+              <span className="flex items-center gap-1 truncate rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">
                 <TriangleAlert size={10} className="shrink-0" />
                 <span className="truncate">{warningText}</span>
               </span>
@@ -497,7 +557,7 @@ export default function App() {
           </div>
 
           <IconButton
-            title={listening ? 'Stop listening' : 'Start listening ([User] + [Speaker])'}
+            label={`${listening ? 'Stop listening' : 'Start listening ([User] + [Speaker])'} (${prettyAccel(state.shortcuts.toggleListening)})`}
             onClick={() => {
               expandHud();
               void (listening ? audio.stop() : audio.start());
@@ -508,7 +568,7 @@ export default function App() {
             {listening ? <MicOff size={13} /> : <Mic size={13} />}
           </IconButton>
           <IconButton
-            title={`Screen snapshot (${prettyAccel(state.shortcuts.snapshot)} or ${prettyAccel(state.shortcuts.snapshotAlt)})`}
+            label={`Screen snapshot (${prettyAccel(state.shortcuts.snapshot)} or ${prettyAccel(state.shortcuts.snapshotAlt)})`}
             onClick={() => {
               expandHud();
               window.copilot.snapshot(input.trim());
@@ -519,25 +579,44 @@ export default function App() {
             <Camera size={13} />
           </IconButton>
           <IconButton
-            title={`Toggle click-through (${prettyAccel(state.shortcuts.toggleClickThrough)})`}
+            label={`Toggle click-through (${prettyAccel(state.shortcuts.toggleClickThrough)})`}
             onClick={() => window.copilot.setClickThrough(!state.clickThrough)}
             active={state.clickThrough}
           >
             <MousePointerClick size={13} />
           </IconButton>
           <IconButton
-            title={`Mobile companion (${prettyAccel(state.shortcuts.switchMode)})`}
+            label={`Mobile companion (${prettyAccel(state.shortcuts.switchMode)})`}
             onClick={() => window.copilot.toggleMode()}
           >
             <Smartphone size={13} />
           </IconButton>
-          <IconButton title="Collapse to pill" onClick={() => switchView('pill')}>
+          <IconButton label="Collapse to pill" onClick={() => switchView('pill')}>
             <ChevronUp size={13} />
           </IconButton>
-          <IconButton title={`Clear & Hide (${prettyAccel(state.shortcuts.clear)})`} onClick={() => switchView('hidden')}>
+          <IconButton label={`Clear & Hide (${prettyAccel(state.shortcuts.clear)})`} onClick={() => switchView('hidden')}>
             <EyeOff size={13} />
           </IconButton>
         </div>
+
+        {/* Fixed-height 1-line live audio & transcript bar (no layout shift) */}
+        {(listening || liveLine) && (
+          <div className="flex h-7 shrink-0 items-center gap-2 border-b border-white/6 bg-black/25 px-3 text-[11px]">
+            {signalPills}
+            <span className="min-w-0 flex-1 truncate">
+              {liveLine ? (
+                <span className={liveLine.isFinal ? 'text-zinc-300' : 'italic text-zinc-400'}>
+                  <span className={liveLine.channel === 'me' ? 'font-medium text-sky-300' : 'font-medium text-violet-300'}>
+                    {liveLine.tag}
+                  </span>{' '}
+                  {liveLine.text}
+                </span>
+              ) : (
+                <span className="text-zinc-500">Listening for [User] and [Speaker] speech…</span>
+              )}
+            </span>
+          </div>
+        )}
 
         {/* Main Split: Chat History + Sleek Right-Side Shortcut Reminder Rail */}
         <div className="flex min-h-0 flex-1">
@@ -604,7 +683,6 @@ export default function App() {
                           {new Date(card.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                         <button
-                          title="Delete this card"
                           aria-label="Delete this card"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -648,18 +726,18 @@ export default function App() {
                   <ListChecks size={11} /> Actions
                 </Chip>
                 <Chip onClick={() => send({ type: 'recap' })} disabled={!state.llmConfigured}>
-                  <RotateCcw size={11} /> Recap 15s
+                  <RotateCcw size={11} /> Recap {state.audioWindowSeconds}s
                 </Chip>
                 <Chip
                   onClick={() => send({ type: 'refine' })}
                   disabled={!state.llmConfigured || busy}
-                  title={`Refine / Shorter JS (${prettyAccel(state.shortcuts.refine)} or Alt+Enter)`}
+                  label={`Refine / Shorter JS (${prettyAccel(state.shortcuts.refine)} or Alt+Enter)`}
                 >
                   <Wand2 size={11} /> Refine JS
                 </Chip>
                 <Chip
                   onClick={() => send({ type: 'clear' })}
-                  title={`Clear all history (${prettyAccel(state.shortcuts.clearHistory)})`}
+                  label={`Clear all history (${prettyAccel(state.shortcuts.clearHistory)})`}
                 >
                   <Trash2 size={11} /> Clear All
                 </Chip>
@@ -700,14 +778,14 @@ export default function App() {
                   className="min-w-0 flex-1 bg-transparent py-0.5 text-[12px] text-[#E5E7EB] outline-none placeholder:text-zinc-500"
                 />
                 {input && (
-                  <button className="text-zinc-500 hover:text-[#E5E7EB]" onClick={() => setInput('')} title="Clear input">
+                  <button className="text-zinc-500 hover:text-[#E5E7EB]" onClick={() => setInput('')} aria-label="Clear input">
                     <Eraser size={12} />
                   </button>
                 )}
                 <button
                   onClick={submitAndRelease}
                   disabled={!input.trim() || !state.llmConfigured}
-                  title="Send (Enter)"
+                  aria-label="Send (Enter)"
                   className="grid h-6 w-6 place-items-center rounded-md bg-white/10 text-[#E5E7EB] hover:bg-white/20 disabled:opacity-30"
                 >
                   <Send size={11} />

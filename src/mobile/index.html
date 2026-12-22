@@ -3,66 +3,291 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0b0f" />
+    <meta name="theme-color" content="#0f0f13" />
     <meta name="referrer" content="no-referrer" />
     <title>Meeting Copilot</title>
     <style>
       :root {
-        --bg: #0b0b0f;
-        --card: #16161b;
+        --bg: #0f0f13;
+        --surface: #17171e;
+        --surface-2: #21212b;
+        --user-bubble: #262632;
         --line: rgba(255, 255, 255, 0.08);
-        --text: #e7e7ea;
-        --muted: #8a8a96;
-        --me: #7dd3fc;
-        --others: #c4b5fd;
+        --text: #ececf1;
+        --muted: #9ca3af;
+        --user: #7dd3fc;
+        --speaker: #c4b5fd;
+        --accent: #38bdf8;
       }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body { margin: 0; background: var(--bg); color: var(--text);
-        font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif; }
-      body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); min-height: 100dvh; display: flex; flex-direction: column; }
-      header { position: sticky; top: 0; z-index: 2; background: rgba(11, 11, 15, 0.92); backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--line); padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
-      .dot { width: 10px; height: 10px; border-radius: 50%; background: #52525b; flex: none; }
-      .dot.rec { background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); animation: pulse 1.6s infinite; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+      }
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        width: 100%;
+        overflow: hidden;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+
+      /* Top Header (ChatGPT-style minimal bar) */
+      header {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        background: rgba(15, 15, 19, 0.96);
+        border-bottom: 1px solid var(--line);
+      }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; flex: none; }
+      .dot.rec { background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); animation: pulse 1.5s infinite; }
       .dot.wait { background: #f59e0b; }
-      @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
-      .title { font-weight: 600; font-size: 15px; }
-      .sub { color: var(--muted); font-size: 12px; }
-      .grow { flex: 1; min-width: 0; }
-      .pill { font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
-      .pill.ok { color: #86efac; border-color: rgba(134, 239, 172, 0.3); }
-      .pill.bad { color: #fca5a5; border-color: rgba(252, 165, 165, 0.3); }
-      #transcript { margin: 10px 14px 0; padding: 8px 10px; border-radius: 10px; background: #111116; font-size: 13px; color: var(--muted); }
-      #transcript:empty { display: none; }
-      #transcript div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .tag-me { color: var(--me); } .tag-others { color: var(--others); }
-      main { flex: 1; padding: 10px 14px 170px; }
-      .empty { text-align: center; color: var(--muted); margin-top: 40px; font-size: 14px; }
-      .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
-      .card-h { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; cursor: pointer; }
-      .card-h .time { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; flex: none; }
-      .card-h .snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; color: #9ca3af; font-size: 12px; }
-      .card.open .snippet { display: none; }
-      .card:not(.open) .card-content { display: none; }
-      .src-pill { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px; letter-spacing: 0.02em; text-transform: none; flex: none; }
-      .src-screen { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); }
-      .src-audio { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.28); }
-      .src-typed { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.28); }
-      .del-btn { background: transparent; border: none; color: #71717a; font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 6px; flex: none; }
-      .del-btn:active { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
-      .stream { width: 6px; height: 6px; border-radius: 50%; background: #38bdf8; animation: blink 1s infinite; flex: none; }
-      @keyframes blink { 50% { opacity: 0.3; } }
-      .prompt { font-style: italic; color: var(--muted); font-size: 13px; margin-top: 8px; }
-      .body { margin-top: 8px; font-size: 15.5px; line-height: 1.65; color: #e5e7eb; }
-      .body p { margin: 7px 0; }
-      .body ul { margin: 7px 0; padding-left: 0; list-style: none; }
-      .body li { display: flex; gap: 8px; margin: 6px 0; }
-      .body li::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #a1a1aa; margin-top: 10px; flex: none; }
-      .body li.todo::before { width: 12px; height: 12px; border-radius: 3px; background: none; border: 1.5px solid #71717a; margin-top: 6px; }
-      .body li.done::before { width: 12px; height: 12px; border-radius: 3px; background: rgba(52, 211, 153, 0.3); border: 1.5px solid #34d399; margin-top: 6px; }
-      .body h4 { margin: 12px 0 3px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #7dd3fc; }
-      .body code { background: rgba(255, 255, 255, 0.1); padding: 1px 5px; border-radius: 4px; font: 13px ui-monospace, Menlo, monospace; color: #bae6fd; }
-      .body pre { background: #090b10; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 11px 12px; overflow-x: auto; font: 13px/1.6 ui-monospace, Menlo, monospace; color: #f3f4f6; }
+      @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+      .brand { flex: 1; min-width: 0; }
+      .title { font-weight: 600; font-size: 14px; line-height: 1.2; color: var(--text); }
+      .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      .hdr-btn {
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 5px 10px;
+        white-space: nowrap;
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .hdr-btn:active { opacity: 0.75; }
+      .hdr-btn:disabled { opacity: 0.4; }
+      .hdr-btn.rec { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
+      .hdr-btn.ok { color: #86efac; border-color: rgba(134, 239, 172, 0.3); }
+      .hdr-btn.bad { color: #fca5a5; border-color: rgba(252, 165, 165, 0.3); }
+      .conn-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+      /* Live Conversation Transcript (Speaker: ... / User: ...) */
+      .convo-panel {
+        flex: none;
+        background: #131319;
+        border-bottom: 1px solid var(--line);
+      }
+      .convo-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 12px;
+        font-size: 11.5px;
+        color: var(--muted);
+        cursor: pointer;
+        user-select: none;
+      }
+      .convo-bar strong { color: #d1d5db; font-weight: 600; }
+      .convo-list {
+        height: 92px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 12px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .convo-panel.collapsed .convo-list { display: none; }
+      .convo-row {
+        font-size: 13px;
+        line-height: 1.45;
+        color: #d1d5db;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .convo-row.interim { opacity: 0.72; font-style: italic; }
+      .convo-lbl { font-weight: 600; margin-right: 4px; }
+      .convo-lbl.me { color: var(--user); }
+      .convo-lbl.others { color: var(--speaker); }
+      .convo-empty { font-size: 12px; color: #71717a; padding-bottom: 2px; }
+
+      /* Main ChatGPT Scrollable Feed */
+      main#chat {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+        padding: 14px 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .empty {
+        margin: auto;
+        text-align: center;
+        max-width: 280px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      .empty strong { display: block; font-size: 16px; color: var(--text); margin-bottom: 6px; }
+
+      /* Individual Chat Turn (User Bubble + Assistant Clean Prose) */
+      .turn {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 100%;
+      }
+      .user-row {
+        display: flex;
+        justify-content: flex-end;
+        align-items: flex-start;
+        gap: 6px;
+      }
+      .user-bubble {
+        max-width: 86%;
+        background: var(--user-bubble);
+        color: var(--text);
+        border-radius: 18px 18px 4px 18px;
+        padding: 9px 14px;
+        font-size: 14px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .user-meta {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        color: #93c5fd;
+        margin-right: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
+      .ai-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+      }
+      .ai-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .ai-avatar {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #38bdf8, #818cf8);
+        color: #0b0b0f;
+        font-weight: 700;
+        font-size: 10px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .ai-title { font-weight: 600; color: #d1d5db; font-size: 12.5px; }
+      .ai-time { font-size: 11px; color: #71717a; }
+      .stream-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        animation: blink 1s infinite;
+      }
+      @keyframes blink { 50% { opacity: 0.25; } }
+
+      .ai-body {
+        padding-left: 2px;
+        font-size: 15.5px;
+        line-height: 1.65;
+        color: var(--text);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .ai-body p { margin: 7px 0; }
+      .ai-body ul { margin: 7px 0; padding-left: 0; list-style: none; }
+      .ai-body li { display: flex; gap: 9px; margin: 6px 0; }
+      .ai-body li > span { min-width: 0; flex: 1; }
+      .ai-body li::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #9ca3af; margin-top: 10px; flex: none; }
+      .ai-body li.todo::before { width: 12px; height: 12px; border-radius: 3px; background: none; border: 1.5px solid #71717a; margin-top: 6px; }
+      .ai-body li.done::before { width: 12px; height: 12px; border-radius: 3px; background: rgba(52, 211, 153, 0.3); border: 1.5px solid #34d399; margin-top: 6px; }
+      .ai-body h4 { margin: 12px 0 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+      .ai-body strong.lang { color: var(--accent); }
+      .ai-body code {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 1px 5px;
+        border-radius: 5px;
+        font: 13px ui-monospace, Menlo, monospace;
+        color: #bae6fd;
+        overflow-wrap: anywhere;
+      }
+
+      /* Wrapped Code Blocks (zero horizontal scroll by default) */
+      .code-wrap {
+        margin: 10px 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        background: #090b10;
+        overflow: hidden;
+        max-width: 100%;
+      }
+      .code-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 11px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #9ca3af;
+      }
+      .code-actions { display: flex; gap: 6px; }
+      .code-btn {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #e5e7eb;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        text-transform: none;
+      }
+      .code-btn:active { background: rgba(255, 255, 255, 0.18); }
+      .ai-body pre {
+        margin: 0;
+        padding: 11px 12px;
+        font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace;
+        color: #f3f4f6;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        overflow-x: hidden;
+        tab-size: 2;
+      }
+      .ai-body pre.nowrap {
+        white-space: pre;
+        word-break: normal;
+        overflow-wrap: normal;
+        overflow-x: auto;
+      }
       .js-kw { color: #c4b5fd; font-weight: 600; }
       .js-bi { color: #67e8f9; }
       .js-str { color: #fcd34d; }
@@ -70,46 +295,138 @@
       .js-cmt { color: #71717a; font-style: italic; }
       .js-fn { color: #7dd3fc; }
       .err { color: #fca5a5; }
-      footer { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(11, 11, 15, 0.96); backdrop-filter: blur(12px);
-        border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
-      .actions { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+
+      .ai-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 2px;
+      }
+      .txt-btn {
+        background: transparent;
+        border: none;
+        padding: 4px 2px;
+        font-size: 11.5px;
+        color: #71717a;
+      }
+      .txt-btn:active { color: var(--text); }
+      .txt-btn.del:active { color: #fca5a5; }
+
+      /* ChatGPT-style Bottom Dock (flex: none so it never covers content) */
+      footer {
+        flex: none;
+        background: var(--bg);
+        border-top: 1px solid var(--line);
+        padding: 8px 10px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
       .actions::-webkit-scrollbar { display: none; }
-      button { font: inherit; color: var(--text); background: #1d1d24; border: 1px solid var(--line); border-radius: 99px; padding: 8px 14px; font-size: 14px; white-space: nowrap; }
-      button:active { background: #2a2a33; }
-      button:disabled { opacity: 0.4; }
-      form { display: flex; gap: 8px; }
-      input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: #111116; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; outline: none; }
-      input:focus { border-color: rgba(255, 255, 255, 0.25); }
-      #awake { font-size: 11px; }
+      button.chip {
+        font: inherit;
+        color: #d1d5db;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12.5px;
+        white-space: nowrap;
+        flex: none;
+      }
+      button.chip:active { background: var(--surface-2); }
+      button.chip:disabled { opacity: 0.4; }
+
+      form.composer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--surface);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 24px;
+        padding: 5px 6px 5px 14px;
+      }
+      form.composer:focus-within { border-color: rgba(255, 255, 255, 0.28); }
+      form.composer input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: 16px;
+        color: var(--text);
+        background: transparent;
+        border: none;
+        outline: none;
+        padding: 6px 0;
+      }
+      form.composer input::placeholder { color: #71717a; }
+      button.send {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: none;
+        background: var(--text);
+        color: #0f0f13;
+        font-weight: 700;
+        font-size: 16px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      button.send:active { opacity: 0.8; }
+      button.send:disabled { opacity: 0.35; }
     </style>
   </head>
   <body>
-    <header>
-      <span id="dot" class="dot"></span>
-      <div class="grow">
-        <div class="title">Meeting Copilot</div>
-        <div id="status" class="sub">Connecting…</div>
-      </div>
-      <span id="awake" class="pill">Tap to keep awake</span>
-      <span id="conn" class="pill">offline</span>
-    </header>
+    <div class="app">
+      <header>
+        <span id="dot" class="dot"></span>
+        <div class="brand">
+          <div class="title">Meeting Copilot</div>
+          <div id="status" class="sub">Connecting…</div>
+        </div>
+        <button id="micBtn" class="hdr-btn" type="button" data-cmd="toggleListening">Mic</button>
+        <button id="awake" class="hdr-btn" type="button">Awake</button>
+        <span id="conn" class="hdr-btn bad"><span class="conn-dot"></span><span id="connText">offline</span></span>
+      </header>
 
-    <div id="transcript"></div>
-    <main id="cards"><div class="empty">Waiting for your desktop…</div></main>
+      <section id="convoPanel" class="convo-panel">
+        <div id="convoToggle" class="convo-bar">
+          <span><strong>Live Transcript</strong> · Speaker / User</span>
+          <span id="convoHint">Hide ▴</span>
+        </div>
+        <div id="convoList" class="convo-list">
+          <div class="convo-empty">Waiting for speech…</div>
+        </div>
+      </section>
 
-    <footer>
-      <div class="actions">
-        <button data-cmd="summarize">Summarize</button>
-        <button data-cmd="refine">Refine JS</button>
-        <button data-cmd="actions">Action items</button>
-        <button data-cmd="recap">Recap 15s</button>
-        <button data-cmd="clear">Clear All</button>
-      </div>
-      <form id="ask">
-        <input id="q" autocomplete="off" enterkeyhint="send" placeholder="Ask, or “note: …”" />
-        <button type="submit">Send</button>
-      </form>
-    </footer>
+      <main id="chat">
+        <div class="empty">
+          <strong>Meeting Copilot</strong>
+          Tap <b>Mic</b> to start listening, or ask a question below.
+        </div>
+      </main>
+
+      <footer>
+        <div class="actions">
+          <button class="chip" type="button" data-cmd="recap">Recap 60s</button>
+          <button class="chip" type="button" data-cmd="refine">Refine JS</button>
+          <button class="chip" type="button" data-cmd="summarize">Summarize</button>
+          <button class="chip" type="button" data-cmd="actions">Actions</button>
+          <button class="chip" type="button" data-cmd="clear">Clear All</button>
+        </div>
+        <form id="ask" class="composer">
+          <input id="q" autocomplete="off" enterkeyhint="send" placeholder="Message Meeting Copilot…" />
+          <button id="sendBtn" class="send" type="submit" aria-label="Send">↑</button>
+        </form>
+      </footer>
+    </div>
 
     <script>
       (() => {
@@ -131,18 +448,57 @@
         }
 
         const $ = (id) => document.getElementById(id);
-        const cardsEl = $('cards');
-        const cards = new Map(); // id -> { card, el }
+        const chatEl = $('chat');
+        const convoPanel = $('convoPanel');
+        const convoList = $('convoList');
+        const convoHint = $('convoHint');
+        const cards = new Map(); // id -> { card, turnEl, body, streamDot, copyBtn }
         const interim = { me: '', others: '' };
-        let finals = [];
+        let finals = []; // [{ channel, speaker, text, at }]
         let ws = null;
         let retry = 0;
         let appState = null;
+        let chatTouching = false;
+
+        chatEl.addEventListener('touchstart', () => { chatTouching = true; }, { passive: true });
+        chatEl.addEventListener('touchend', () => { setTimeout(() => { chatTouching = false; }, 250); }, { passive: true });
+        chatEl.addEventListener('touchcancel', () => { chatTouching = false; }, { passive: true });
+
+        $('convoToggle').addEventListener('click', () => {
+          const collapsed = convoPanel.classList.toggle('collapsed');
+          convoHint.textContent = collapsed ? 'Show ▾' : 'Hide ▴';
+        });
+
+        function isNearBottom(el, threshold = 110) {
+          return el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
+        }
+        function scrollToBottom(el, smooth = false) {
+          el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+        }
+
+        async function copyText(text, btn) {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.append(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (_) {}
+            ta.remove();
+          }
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        }
 
         /* ---------------- tiny markdown + JS highlighter (textContent only) ---------------- */
         const JS_KW = new Set(['const','let','var','function','return','if','else','for','while','do','switch','case','break','continue','default','new','class','extends','super','this','async','await','try','catch','finally','throw','typeof','instanceof','in','of','import','export','from','true','false','null','undefined','void','delete']);
         const JS_BI = new Set(['Map','Set','WeakMap','WeakSet','Array','Object','Math','Promise','JSON','Number','String','Boolean','Date','RegExp','Error','console','parseInt','parseFloat']);
         const JS_RE = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b(?=\s*\()|\b[A-Za-z_$][\w$]*\b)/g;
+
         function renderJs(pre, code) {
           pre.replaceChildren();
           let last = 0, m;
@@ -163,18 +519,54 @@
           }
           if (last < code.length) pre.append(code.slice(last));
         }
+
         function inline(parent, text) {
           const re = /(`[^`]+`|\*\*[^*]+\*\*)/g;
           let last = 0, m;
           while ((m = re.exec(text))) {
             if (m.index > last) parent.append(text.slice(last, m.index));
-            const el = document.createElement(m[0][0] === '`' ? 'code' : 'strong');
-            el.textContent = m[0][0] === '`' ? m[0].slice(1, -1) : m[0].slice(2, -2);
+            const isCode = m[0][0] === '`';
+            const el = document.createElement(isCode ? 'code' : 'strong');
+            const inner = isCode ? m[0].slice(1, -1) : m[0].slice(2, -2);
+            if (!isCode && /^(English|Tanglish):?$/i.test(inner.trim())) el.className = 'lang';
+            el.textContent = inner;
             parent.append(el);
             last = m.index + m[0].length;
           }
           if (last < text.length) parent.append(text.slice(last));
         }
+
+        function buildCodeBlock(lang, codeStr) {
+          const wrap = document.createElement('div');
+          wrap.className = 'code-wrap';
+          const bar = document.createElement('div');
+          bar.className = 'code-bar';
+          const label = document.createElement('span');
+          label.textContent = lang || 'js';
+          const actions = document.createElement('div');
+          actions.className = 'code-actions';
+          const wrapBtn = document.createElement('button');
+          wrapBtn.className = 'code-btn';
+          wrapBtn.type = 'button';
+          wrapBtn.textContent = 'No wrap';
+          const pre = document.createElement('pre');
+          wrapBtn.addEventListener('click', () => {
+            const noWrap = pre.classList.toggle('nowrap');
+            wrapBtn.textContent = noWrap ? 'Wrap' : 'No wrap';
+          });
+          const copyBtn = document.createElement('button');
+          copyBtn.className = 'code-btn';
+          copyBtn.type = 'button';
+          copyBtn.textContent = 'Copy';
+          copyBtn.addEventListener('click', () => void copyText(codeStr, copyBtn));
+          actions.append(wrapBtn, copyBtn);
+          bar.append(label, actions);
+          if (!lang || /^(js|javascript|mjs|cjs|jsx)$/i.test(lang)) renderJs(pre, codeStr);
+          else pre.textContent = codeStr;
+          wrap.append(bar, pre);
+          return wrap;
+        }
+
         function renderMarkdown(el, text) {
           el.replaceChildren();
           const lines = text.replace(/\r/g, '').split('\n');
@@ -190,11 +582,7 @@
               i++;
               while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
               i++;
-              const pre = document.createElement('pre');
-              const codeStr = body.join('\n');
-              if (!lang || /^(js|javascript|mjs|cjs|jsx)$/i.test(lang)) renderJs(pre, codeStr);
-              else pre.textContent = codeStr;
-              el.append(pre);
+              el.append(buildCodeBlock(lang, body.join('\n')));
               continue;
             }
             const h = line.match(/^#{1,4}\s+(.*)/);
@@ -218,132 +606,206 @@
           }
         }
 
-        /* ---------------- cards ---------------- */
-        function cardSource(card) {
-          if (card.source) return card.source;
-          if (card.kind === 'snapshot') return 'screen';
-          if (card.kind === 'recap' || card.kind === 'summary' || card.kind === 'actions') return 'audio';
-          return 'typed';
+        /* ---------------- ChatGPT-style conversation turns ---------------- */
+        function cardSourceTag(card) {
+          if (card.source === 'screen' || card.kind === 'snapshot') return 'Screen';
+          if (card.source === 'audio' || card.kind === 'recap' || card.kind === 'summary' || card.kind === 'actions') return 'Audio';
+          return 'Typed';
         }
-        function cardEl(card) {
-          const el = document.createElement('div');
-          el.className = 'card open';
-          const h = document.createElement('div');
-          h.className = 'card-h';
-          const src = cardSource(card);
-          const pill = document.createElement('span');
-          pill.className = 'src-pill src-' + src;
-          pill.textContent = src === 'screen' ? '[Screen]' : src === 'audio' ? '[Audio]' : '[Typed]';
-          const title = document.createElement('span');
-          title.textContent = card.title;
-          const live = document.createElement('span');
-          live.className = 'stream';
-          const snippet = document.createElement('span');
-          snippet.className = 'snippet';
-          const time = document.createElement('span');
-          time.className = 'time';
-          time.textContent = new Date(card.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const del = document.createElement('button');
-          del.className = 'del-btn';
-          del.type = 'button';
-          del.title = 'Delete';
-          del.textContent = '×';
-          del.addEventListener('click', (e) => { e.stopPropagation(); send({ type: 'delete', id: card.id }); });
-          h.append(pill, title, live, snippet, time, del);
-          h.addEventListener('click', () => el.classList.toggle('open'));
-          el.append(h);
 
-          const wrap = document.createElement('div');
-          wrap.className = 'card-content';
-          if (card.prompt && card.kind !== 'note') {
-            const p = document.createElement('div');
-            p.className = 'prompt';
-            p.textContent = '“' + card.prompt + '”';
-            wrap.append(p);
-          }
+        function createTurn(card) {
+          const turnEl = document.createElement('div');
+          turnEl.className = 'turn';
+
+          // Right-aligned user bubble (question or triggered prompt)
+          const userRow = document.createElement('div');
+          userRow.className = 'user-row';
+          const bubble = document.createElement('div');
+          bubble.className = 'user-bubble';
+          const meta = document.createElement('span');
+          meta.className = 'user-meta';
+          meta.textContent = cardSourceTag(card);
+          bubble.append(meta, card.prompt ? card.prompt : card.title);
+          userRow.append(bubble);
+          turnEl.append(userRow);
+
+          // Full-width ChatGPT-style assistant response
+          const aiRow = document.createElement('div');
+          aiRow.className = 'ai-row';
+
+          const head = document.createElement('div');
+          head.className = 'ai-head';
+          const avatar = document.createElement('span');
+          avatar.className = 'ai-avatar';
+          avatar.textContent = 'MC';
+          const title = document.createElement('span');
+          title.className = 'ai-title';
+          title.textContent = card.title;
+          const streamDot = document.createElement('span');
+          streamDot.className = 'stream-dot';
+          const time = document.createElement('span');
+          time.className = 'ai-time';
+          time.textContent = new Date(card.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          head.append(avatar, title, streamDot, time);
+
           const body = document.createElement('div');
-          body.className = 'body';
-          wrap.append(body);
-          el.append(wrap);
-          return { el, body, live, snippet };
+          body.className = 'ai-body';
+
+          const actions = document.createElement('div');
+          actions.className = 'ai-actions';
+          const copyBtn = document.createElement('button');
+          copyBtn.className = 'txt-btn';
+          copyBtn.type = 'button';
+          copyBtn.textContent = 'Copy';
+          copyBtn.addEventListener('click', () => {
+            const entry = cards.get(card.id);
+            if (entry?.card.text) void copyText(entry.card.text, copyBtn);
+          });
+          const delBtn = document.createElement('button');
+          delBtn.className = 'txt-btn del';
+          delBtn.type = 'button';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', () => send({ type: 'delete', id: card.id }));
+          actions.append(copyBtn, delBtn);
+
+          aiRow.append(head, body, actions);
+          turnEl.append(aiRow);
+
+          return { turnEl, body, streamDot, copyBtn };
         }
+
         function paint(entry) {
-          const { card, body, live, snippet } = entry;
-          live.style.display = card.status === 'streaming' ? '' : 'none';
-          snippet.textContent = card.prompt || (card.text ? card.text.replace(/\s+/g, ' ').trim().slice(0, 48) : card.title);
-          if (card.status === 'error') { body.className = 'body err'; body.textContent = card.text || card.error || 'Error'; return; }
-          if (!card.text) { body.textContent = 'Thinking…'; body.style.color = 'var(--muted)'; return; }
-          body.style.color = '';
-          renderMarkdown(body, card.text);
+          const stick = !chatTouching && isNearBottom(chatEl);
+          const { card, body, streamDot } = entry;
+          streamDot.style.display = card.status === 'streaming' ? '' : 'none';
+          if (card.status === 'error') {
+            body.className = 'ai-body err';
+            body.textContent = card.text || card.error || 'Error';
+          } else if (!card.text) {
+            body.style.color = 'var(--muted)';
+            body.textContent = 'Thinking…';
+          } else {
+            body.className = 'ai-body';
+            body.style.color = '';
+            renderMarkdown(body, card.text);
+          }
+          if (stick) scrollToBottom(chatEl);
         }
-        function addCard(card) {
-          if (cards.size === 0) cardsEl.replaceChildren();
-          for (const existing of cards.values()) existing.el.classList.remove('open');
-          const parts = cardEl(card);
+
+        function addCard(card, autoScroll = true) {
+          if (cards.size === 0) chatEl.replaceChildren();
+          const parts = createTurn(card);
           const entry = { card: { ...card }, ...parts, raf: 0 };
           cards.set(card.id, entry);
-          cardsEl.prepend(parts.el);
+          chatEl.append(parts.turnEl);
           paint(entry);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (autoScroll) scrollToBottom(chatEl, true);
         }
+
         function deleteCard(id) {
           const entry = cards.get(id);
           if (!entry) return;
-          entry.el.remove();
+          entry.turnEl.remove();
           cards.delete(id);
           if (cards.size === 0) clearCards();
-          else {
-            const first = cardsEl.firstElementChild;
-            if (first && first.classList.contains('card')) first.classList.add('open');
-          }
         }
+
         function schedulePaint(entry) {
           if (entry.raf) return;
           entry.raf = requestAnimationFrame(() => { entry.raf = 0; paint(entry); });
         }
+
         function clearCards() {
           cards.clear();
-          cardsEl.replaceChildren();
+          chatEl.replaceChildren();
           const e = document.createElement('div');
           e.className = 'empty';
-          e.textContent = 'Cleared. Ask for a summary or action items.';
-          cardsEl.append(e);
+          const title = document.createElement('strong');
+          title.textContent = 'Meeting Copilot';
+          e.append(title, 'Tap Mic to start listening, or ask a question below.');
+          chatEl.append(e);
         }
 
-        /* ---------------- transcript + status ---------------- */
-        function paintTranscript() {
-          const t = $('transcript');
-          t.replaceChildren();
-          const rows = finals.slice(-2).map((l) => [l.channel, l.text, false]);
-          for (const ch of ['me', 'others']) if (interim[ch]) rows.push([ch, interim[ch], true]);
-          for (const [ch, text, isInterim] of rows) {
-            const d = document.createElement('div');
-            const tag = document.createElement('span');
-            tag.className = 'tag-' + ch;
-            tag.textContent = (ch === 'me' ? 'User' : 'Speaker') + ' ';
-            d.append(tag, text);
-            if (isInterim) d.style.fontStyle = 'italic';
-            t.append(d);
+        /* ---------------- Live Conversation (Speaker: ... / User: ...) ---------------- */
+        function pushFinalLine(line) {
+          const text = (line.text || '').trim();
+          if (!text) return;
+          const prev = finals[finals.length - 1];
+          // Merge consecutive final segments from the same speaker for cleaner dialogue turns.
+          if (prev && prev.channel === line.channel && (prev.speaker || null) === (line.speaker || null)) {
+            prev.text = prev.text + ' ' + text;
+            prev.at = line.at;
+          } else {
+            finals.push({ channel: line.channel, speaker: line.speaker, text, at: line.at });
+            if (finals.length > 30) finals.shift();
           }
         }
+
+        function paintTranscript() {
+          const stick = isNearBottom(convoList, 60);
+          convoList.replaceChildren();
+          const rows = finals.slice(-10).map((l) => ({
+            channel: l.channel,
+            label: l.channel === 'me' ? 'User:' : (l.speaker ? 'Speaker ' + l.speaker + ':' : 'Speaker:'),
+            text: l.text,
+            isInterim: false,
+          }));
+          for (const ch of ['others', 'me']) {
+            if (interim[ch]) {
+              rows.push({
+                channel: ch,
+                label: ch === 'me' ? 'User:' : 'Speaker:',
+                text: interim[ch],
+                isInterim: true,
+              });
+            }
+          }
+          if (rows.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'convo-empty';
+            empty.textContent = 'Waiting for speech…';
+            convoList.append(empty);
+            return;
+          }
+          for (const r of rows) {
+            const row = document.createElement('div');
+            row.className = 'convo-row' + (r.isInterim ? ' interim' : '');
+            const lbl = document.createElement('span');
+            lbl.className = 'convo-lbl ' + r.channel;
+            lbl.textContent = r.label;
+            row.append(lbl, r.text);
+            convoList.append(row);
+          }
+          if (stick && !chatTouching) convoList.scrollTop = convoList.scrollHeight;
+        }
+
         function paintState() {
           const s = appState;
-          const dot = $('dot');
           if (!s) return;
+          const dot = $('dot');
           dot.className = 'dot' + (s.listening ? ' rec' : s.sttStatus === 'connecting' ? ' wait' : '');
           $('status').textContent = !s.active
             ? 'Standby'
             : s.listening
-              ? s.systemAudio ? 'Listening · mic + call' : 'Listening · mic only'
-              : 'Not listening (start from desktop)';
+              ? s.systemAudio ? 'Live · mic + call' : 'Live · mic only'
+              : 'Ready';
+
+          const micBtn = $('micBtn');
+          micBtn.disabled = !s.sttConfigured || s.sttStatus === 'connecting';
+          micBtn.className = 'hdr-btn' + (s.listening ? ' rec' : '');
+          micBtn.textContent = s.listening ? '● REC' : s.sttStatus === 'connecting' ? '…' : 'Mic';
+
+          const winSecs = s.audioWindowSeconds || 60;
           document.querySelectorAll('[data-cmd]').forEach((b) => {
-            if (b.dataset.cmd !== 'clear') b.disabled = !s.llmConfigured;
+            if (b.dataset.cmd !== 'clear' && b.dataset.cmd !== 'toggleListening') b.disabled = !s.llmConfigured;
+            if (b.dataset.cmd === 'recap') b.textContent = 'Recap ' + winSecs + 's';
           });
         }
+
         function setConn(ok) {
           const c = $('conn');
-          c.textContent = ok ? 'connected' : 'offline';
-          c.className = 'pill ' + (ok ? 'ok' : 'bad');
+          $('connText').textContent = ok ? 'live' : 'offline';
+          c.className = 'hdr-btn ' + (ok ? 'ok' : 'bad');
         }
 
         /* ---------------- websocket with auto-reconnect ---------------- */
@@ -367,24 +829,40 @@
             switch (ev.type) {
               case 'state': appState = ev.state; paintState(); break;
               case 'history':
-                cards.clear(); cardsEl.replaceChildren();
-                if (!ev.cards.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Connected. Ask for a summary or action items.'; cardsEl.append(e); }
-                ev.cards.forEach(addCard);
+                cards.clear();
+                chatEl.replaceChildren();
+                if (!ev.cards.length) clearCards();
+                else {
+                  ev.cards.forEach((c) => addCard(c, false));
+                  scrollToBottom(chatEl);
+                }
                 break;
-              case 'card:start': addCard(ev.card); break;
+              case 'transcriptHistory':
+                finals = [];
+                (ev.lines || []).forEach((l) => {
+                  if (l.isFinal) pushFinalLine(l);
+                });
+                paintTranscript();
+                break;
+              case 'card:start': addCard(ev.card, true); break;
               case 'card:token': { const e = cards.get(ev.id); if (e) { e.card.text += ev.token; schedulePaint(e); } break; }
               case 'card:end': { const e = cards.get(ev.id); if (e) { e.card.status = 'done'; paint(e); } break; }
               case 'card:error': { const e = cards.get(ev.id); if (e) { e.card.status = 'error'; e.card.error = ev.error; paint(e); } break; }
               case 'card:delete': deleteCard(ev.id); break;
               case 'transcript':
-                if (ev.line.isFinal) { if (ev.line.text.trim()) finals = finals.slice(-5).concat(ev.line); interim[ev.line.channel] = ''; }
-                else interim[ev.line.channel] = ev.line.text;
+                if (ev.line.isFinal) {
+                  pushFinalLine(ev.line);
+                  interim[ev.line.channel] = '';
+                } else {
+                  interim[ev.line.channel] = (ev.line.text || '').trim();
+                }
                 paintTranscript();
                 break;
               case 'clear': clearCards(); break;
             }
           };
         }
+
         function send(cmd) {
           if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
         }
@@ -399,11 +877,11 @@
           const note = v.match(/^\/?note:?\s+([\s\S]*)$/i);
           send(note ? { type: 'note', text: note[1] } : { type: 'ask', text: v });
           $('q').value = '';
+          $('q').blur();
+          scrollToBottom(chatEl, true);
         });
 
         /* ---------------- keep the screen awake ---------------- */
-        // The Screen Wake Lock API needs a secure context (HTTPS). Over plain http on the LAN most
-        // browsers hide it, so fall back to a tiny muted looping video (best effort).
         let lock = null;
         let video = null;
         async function keepAwake() {
@@ -411,9 +889,9 @@
           try {
             if ('wakeLock' in navigator) {
               lock = await navigator.wakeLock.request('screen');
-              lock.addEventListener('release', () => { lock = null; pill.textContent = 'Tap to keep awake'; pill.className = 'pill'; });
+              lock.addEventListener('release', () => { lock = null; pill.textContent = 'Awake'; pill.className = 'hdr-btn'; });
               pill.textContent = 'Screen on';
-              pill.className = 'pill ok';
+              pill.className = 'hdr-btn ok';
               return;
             }
           } catch (_) { /* fall through */ }
@@ -434,11 +912,11 @@
               document.body.append(video);
             }
             await video.play();
-            pill.textContent = 'Screen on (best effort)';
-            pill.className = 'pill ok';
+            pill.textContent = 'Screen on';
+            pill.className = 'hdr-btn ok';
           } catch (_) {
-            pill.textContent = 'Turn off auto-lock';
-            pill.className = 'pill bad';
+            pill.textContent = 'Auto-lock';
+            pill.className = 'hdr-btn bad';
           }
         }
         document.addEventListener('click', () => { if (!lock) keepAwake(); }, { passive: true });

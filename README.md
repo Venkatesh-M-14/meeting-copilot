@@ -42,9 +42,13 @@ copy .env.example .env
 Fill in your **Deepgram** and **Gemini** (or other OpenAI-compatible) keys in `.env`:
 
 ```env
-# Speech-to-text (Deepgram Nova-3, dual-channel streaming)
+# Speech-to-text (Deepgram Nova-3, dual-channel streaming + speaker diarization)
 DEEPGRAM_API_KEY=your_deepgram_api_key
-DEEPGRAM_LANGUAGE=en
+DEEPGRAM_LANGUAGE=en-IN
+# Optional comma-separated terms/names to boost accuracy
+DEEPGRAM_KEYTERMS=Kubernetes,PostgreSQL,TypeScript,Next.js
+# Seconds of buffered transcript sent by Cmd/Ctrl+Shift+A (default: 60)
+AUDIO_WINDOW_SECONDS=60
 
 # LLM — Example using Google Gemini OpenAI-compatible endpoint
 LLM_API_KEY=your_gemini_api_key
@@ -92,12 +96,13 @@ The floating HUD stays **click-through by default** so it never blocks underlyin
 
 | Action | macOS | Windows |
 | --- | --- | --- |
+| Start / Stop listening (`[User]` mic + `[Speaker]` call/video) | `⌘⇧V` | `Ctrl+Shift+V` |
 | Quick Ask / Focus input (auto-unlocks & focuses) | `⌘⇧I` | `Ctrl+Shift+I` |
 | Submit typed question & restore click-through | `Enter` | `Enter` |
 | One-key **Refine / Shorter JS** on last answer | `⌘⇧R` or `Alt+Enter` | `Ctrl+Shift+R` or `Alt+Enter` |
 | Cancel input & restore click-through | `Esc` | `Esc` |
 | Screen snapshot → JS / English + Tanglish answer | `⌘⇧S` or `⌘⇧2` | `Ctrl+Shift+S` or `Ctrl+Shift+2` |
-| Analyze last 15s of `[Speaker]` + `[User]` audio | `⌘⇧A` | `Ctrl+Shift+A` |
+| Analyze last 60s (`AUDIO_WINDOW_SECONDS`) of `[Speaker N]` + `[User]` audio | `⌘⇧A` | `Ctrl+Shift+A` |
 | Toggle Desktop HUD ↔ Mobile Companion LAN Mode | `⌘⇧M` | `Ctrl+Shift+M` |
 | Master Active / Standby toggle (pause & hide) | `⌘⇧X` | `Ctrl+Shift+X` |
 | Toggle click-through lock manually | `⌘⇧L` | `Ctrl+Shift+L` |

@@ -24,6 +24,7 @@ export type Channel = 'me' | 'others';
 
 export interface TranscriptLine {
   channel: Channel;
+  speaker?: number;
   text: string;
   isFinal: boolean;
   at: number;
@@ -44,6 +45,7 @@ export interface AppState {
   sttStatus: SttStatus;
   sttConfigured: boolean;
   llmConfigured: boolean;
+  audioWindowSeconds: number;
   mobileUrl: string | null;
   mobileClients: number;
   shortcuts: ShortcutConfig;
@@ -51,6 +53,7 @@ export interface AppState {
 
 export interface ShortcutConfig {
   toggleActive: string;
+  toggleListening: string;
   switchMode: string;
   snapshot: string;
   snapshotAlt: string;
@@ -73,6 +76,7 @@ export type RouterEvent =
   | { type: 'card:error'; id: string; error: string }
   | { type: 'card:delete'; id: string }
   | { type: 'transcript'; line: TranscriptLine }
+  | { type: 'transcriptHistory'; lines: TranscriptLine[] }
   | { type: 'clear' };
 
 /** Commands the HUD or the phone can send. */
@@ -82,6 +86,7 @@ export type ClientCommand =
   | { type: 'recap' }
   | { type: 'bullets' }
   | { type: 'refine' }
+  | { type: 'toggleListening' }
   | { type: 'delete'; id: string }
   | { type: 'clear' }
   /** Start a new meeting: clears cards, transcript and notes. */

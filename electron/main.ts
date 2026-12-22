@@ -14,6 +14,7 @@ import {
   screen,
   session,
   shell,
+  systemPreferences,
   Tray,
 } from 'electron';
 import path from 'node:path';
@@ -22,7 +23,7 @@ import dotenv from 'dotenv';
 import QRCode from 'qrcode';
 import { CompanionServer } from './server';
 import { captureActiveDisplay, screenPermissionStatus } from './capture';
-import { DeepgramSession, OutputRouter, llmConfigFromEnv } from '../src/services/aiRouter';
+import { DeepgramSession, OutputRouter, llmConfigFromEnv, parseKeyterms } from '../src/services/aiRouter';
 import type { AppState, ClientCommand, HudView, OutputMode, RouterEvent, ShortcutConfig, SttStatus } from '../src/shared/types';
 
 dotenv.config({ path: path.join(app.getAppPath(), '.env'), quiet: true });
@@ -33,13 +34,14 @@ const PRELOAD = path.join(__dirname, 'preload.js');
 const MOBILE_HTML = path.join(APP_ROOT, 'src', 'mobile', 'index.html');
 const COMPANION_PORT = Number(process.env.COMPANION_PORT) || 3456;
 
-const HUD_WIDTH = 720;
+const HUD_WIDTH = 740;
 const HUD_PILL_HEIGHT = 54;
 const HUD_EXPANDED_HEIGHT = 440;
 const QR_MODAL_MS = 8_000;
 
 const DEFAULT_SHORTCUTS: ShortcutConfig = {
   toggleActive: 'CommandOrControl+Shift+X',
+  toggleListening: 'CommandOrControl+Shift+V',
   switchMode: 'CommandOrControl+Shift+M',
   snapshot: 'CommandOrControl+Shift+S',
   snapshotAlt: 'CommandOrControl+Shift+2',
@@ -67,9 +69,18 @@ let qrTimer: NodeJS.Timeout | null = null;
 let tray: Tray | null = null;
 let shortcuts: ShortcutConfig = DEFAULT_SHORTCUTS;
 
+const rawAudioWindowSec = Number(process.env.AUDIO_WINDOW_SECONDS);
+const AUDIO_WINDOW_SECONDS =
+  Number.isFinite(rawAudioWindowSec) && rawAudioWindowSec > 0 ? Math.min(300, Math.max(10, Math.round(rawAudioWindowSec))) : 60;
+const DEEPGRAM_KEYTERMS = parseKeyterms(process.env.DEEPGRAM_KEYTERMS);
+
 const llm = llmConfigFromEnv();
-const router = new OutputRouter(llm);
-const stt = new DeepgramSession(process.env.DEEPGRAM_API_KEY ?? '', process.env.DEEPGRAM_LANGUAGE || 'en');
+const router = new OutputRouter(llm, AUDIO_WINDOW_SECONDS * 1000);
+const stt = new DeepgramSession(
+  process.env.DEEPGRAM_API_KEY ?? '',
+  process.env.DEEPGRAM_LANGUAGE || 'en',
+  DEEPGRAM_KEYTERMS,
+);
 
 const state: AppState = {
   platform: process.platform,
@@ -81,6 +92,7 @@ const state: AppState = {
   sttStatus: 'off',
   sttConfigured: !!process.env.DEEPGRAM_API_KEY,
   llmConfigured: !!llm.apiKey,
+  audioWindowSeconds: AUDIO_WINDOW_SECONDS,
   mobileUrl: null,
   mobileClients: 0,
   shortcuts,
@@ -105,6 +117,7 @@ const companion = new CompanionServer({
   onClientConnected: (ws) => {
     companion.send(ws, { type: 'state', state });
     companion.send(ws, { type: 'history', cards: router.history() });
+    companion.send(ws, { type: 'transcriptHistory', lines: router.transcript.recentLines(5 * 60_000) });
     closeQrWindow();
     if (state.mode === 'mobile') hud?.hide();
   },
@@ -129,7 +142,11 @@ stt.on('status', (status: SttStatus, detail?: string) => {
 
 function applyIgnoreMouseEvents() {
   if (!hud || hud.isDestroyed()) return;
-  const ignore = !quickInputActive && (hudView === 'hidden' || state.clickThrough);
+  if (hudView === 'hidden') {
+    hud.setIgnoreMouseEvents(true);
+    return;
+  }
+  const ignore = !quickInputActive && state.clickThrough;
   hud.setIgnoreMouseEvents(ignore, { forward: true });
 }
 
@@ -418,6 +435,25 @@ async function takeSnapshot(question?: string) {
   }
 }
 
+function toggleListening() {
+  if (!state.active) {
+    state.active = true;
+    if (state.mode === 'desktop') setHudView('pill', true);
+    pushState();
+  }
+  if (!state.sttConfigured) {
+    notify('DEEPGRAM_API_KEY is missing in .env — transcription is off.');
+    return;
+  }
+  if (state.listening) {
+    wantListening = false;
+    audioControl('stop');
+  } else {
+    wantListening = true;
+    audioControl('start');
+  }
+}
+
 async function triggerRecap() {
   if (!state.active || recapping) return;
   recapping = true;
@@ -460,6 +496,10 @@ function releaseInputFocus() {
 }
 
 async function handleCommand(cmd: ClientCommand) {
+  if (cmd.type === 'toggleListening') {
+    toggleListening();
+    return;
+  }
   await router.handle(cmd);
 }
 
@@ -528,6 +568,12 @@ function updateTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: state.listening ? '● Listening (mic + call audio)' : 'Not listening', enabled: false },
+      {
+        label: state.listening ? 'Stop listening' : 'Start listening (mic + call audio)',
+        accelerator: accel(shortcuts.toggleListening),
+        enabled: state.sttConfigured,
+        click: toggleListening,
+      },
       { type: 'separator' },
       {
         label: state.active ? 'Standby (pause & hide)' : 'Resume',
@@ -555,7 +601,7 @@ function updateTray() {
       { label: 'Quick Ask / Type', accelerator: accel(shortcuts.quickAsk), click: openQuickInput },
       { label: 'Refine / Shorter JS', accelerator: accel(shortcuts.refine), click: () => void triggerRefine() },
       { label: 'Screen snapshot', accelerator: accel(shortcuts.snapshot), click: () => void takeSnapshot() },
-      { label: 'Recap last 15s', accelerator: accel(shortcuts.recap), click: () => void triggerRecap() },
+      { label: `Audio Q (last ${AUDIO_WINDOW_SECONDS}s)`, accelerator: accel(shortcuts.recap), click: () => void triggerRecap() },
       { label: 'Clear all history', accelerator: accel(shortcuts.clearHistory), click: clearHistoryOnly },
       { label: 'Clear & hide', accelerator: accel(shortcuts.clear), click: clearAndCollapse },
       { label: 'New meeting (clear transcript & notes)', click: () => void handleCommand({ type: 'reset' }) },
@@ -583,6 +629,7 @@ function registerShortcuts() {
   globalShortcut.unregisterAll();
   const bindings: [keyof ShortcutConfig, () => void][] = [
     ['toggleActive', () => withDebounce('toggleActive', toggleActive)],
+    ['toggleListening', () => withDebounce('toggleListening', toggleListening)],
     ['switchMode', () => withDebounce('switchMode', () => void setMode(state.mode === 'desktop' ? 'mobile' : 'desktop'))],
     ['quickAsk', () => withDebounce('quickAsk', openQuickInput)],
     ['refine', () => withDebounce('refine', () => void triggerRefine())],
@@ -644,6 +691,17 @@ function registerIpc() {
 
   ipcMain.handle('stt:start', async () => {
     try {
+      if (process.platform === 'darwin') {
+        const micStatus = systemPreferences.getMediaAccessStatus('microphone');
+        if (micStatus === 'not-determined') {
+          const granted = await systemPreferences.askForMediaAccess('microphone');
+          if (!granted) {
+            throw new Error('Microphone permission denied. Enable it for Electron in System Settings → Privacy & Security → Microphone.');
+          }
+        } else if (micStatus === 'denied' || micStatus === 'restricted') {
+          throw new Error('Microphone permission is off. Enable it for Electron in System Settings → Privacy & Security → Microphone.');
+        }
+      }
       await stt.start();
       return { ok: true };
     } catch (err) {
