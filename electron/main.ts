@@ -33,6 +33,7 @@ const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const PRELOAD = path.join(__dirname, 'preload.js');
 const MOBILE_HTML = path.join(APP_ROOT, 'src', 'mobile', 'index.html');
 const COMPANION_PORT = Number(process.env.COMPANION_PORT) || 3456;
+const HIDE_TRAY = /^(1|true|yes)$/i.test(process.env.HIDE_TRAY ?? '') || process.argv.includes('--hide-tray');
 
 const HUD_WIDTH = 740;
 const HUD_PILL_HEIGHT = 54;
@@ -540,13 +541,24 @@ async function hardKill() {
 /* Tray & shortcuts                                                    */
 /* ------------------------------------------------------------------ */
 
+function destroyTray() {
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+}
+
 function createTray() {
+  if (HIDE_TRAY) {
+    destroyTray();
+    return;
+  }
   const isMac = process.platform === 'darwin';
   const icon = nativeImage.createFromDataURL(`data:image/png;base64,${isMac ? TRAY_ICON_DARK : TRAY_ICON_LIGHT}`);
   const sized = icon.resize({ width: 16, height: 16 });
   if (isMac) sized.setTemplateImage(true);
   tray = new Tray(sized);
-  tray.setToolTip('Meeting Copilot');
+  tray.setToolTip('');
   tray.on('click', () => {
     if (state.mode === 'desktop') {
       if (!state.active) {
@@ -563,7 +575,6 @@ function createTray() {
 
 function updateTray() {
   if (!tray) return;
-  if (process.platform === 'darwin') tray.setTitle(state.listening ? ' ● REC' : '');
   const accel = (a: string) => a;
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -612,6 +623,7 @@ function updateTray() {
           void shell.openPath(path.join(app.getPath('userData'), 'shortcuts.json'));
         },
       },
+      { label: 'Hide tray icon (until restart)', click: destroyTray },
       { label: 'Hard Quit', accelerator: accel(shortcuts.kill), click: () => void hardKill() },
     ]),
   );
