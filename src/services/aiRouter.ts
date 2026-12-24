@@ -32,18 +32,26 @@ export function formatLineTag(line: Pick<TranscriptLine, 'channel' | 'speaker'>)
   return line.speaker ? `[Speaker ${line.speaker}]` : TAG.others;
 }
 
-export function parseKeyterms(raw?: string): string[] {
+function parseCsvTerms(raw?: string, max = 100, normalize?: (s: string) => string): string[] {
   if (!raw) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of raw.split(/[,;\n]+/)) {
-    const term = part.trim();
-    if (!term || seen.has(term.toLowerCase())) continue;
-    seen.add(term.toLowerCase());
-    out.push(term);
-    if (out.length >= 100) break;
+    const cleaned = normalize ? normalize(part.trim()) : part.trim();
+    if (!cleaned || seen.has(cleaned.toLowerCase())) continue;
+    seen.add(cleaned.toLowerCase());
+    out.push(cleaned);
+    if (out.length >= max) break;
   }
   return out;
+}
+
+export function parseKeyterms(raw?: string): string[] {
+  return parseCsvTerms(raw, 100);
+}
+
+export function parseLanguageHints(raw?: string): string[] {
+  return parseCsvTerms(raw, 10, (s) => s.toLowerCase());
 }
 
 export class TranscriptStore {
@@ -90,13 +98,16 @@ export class TranscriptStore {
       .join('\n');
   }
 
-  /** Whole meeting, trimmed from the front to fit a character budget. */
-  full(maxChars = 24000): string {
+  private formatFinals(maxChars: number, withTimestamps: boolean): string {
+    if (this.finals.length === 0) return '';
     const out: string[] = [];
     let size = 0;
     for (let i = this.finals.length - 1; i >= 0; i--) {
       const l = this.finals[i];
-      const s = `${formatLineTag(l)} ${l.text}`;
+      const prefix = withTimestamps
+        ? `[${new Date(l.at).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })}] `
+        : '';
+      const s = `${prefix}${formatLineTag(l)} ${l.text}`;
       if (size + s.length > maxChars) {
         out.push('[…earlier transcript trimmed…]');
         break;
@@ -105,6 +116,16 @@ export class TranscriptStore {
       size += s.length + 1;
     }
     return out.reverse().join('\n');
+  }
+
+  /** Whole meeting, trimmed from the front to fit a character budget. */
+  full(maxChars = 24000): string {
+    return this.formatFinals(maxChars, false);
+  }
+
+  /** Complete raw finalized transcript with wall-clock timestamps for inspection/copying. */
+  fullWithTimestamps(maxChars = 200_000): string {
+    return this.formatFinals(maxChars, true);
   }
 
   notesText(): string {
@@ -276,6 +297,7 @@ export class DeepgramSession extends EventEmitter {
     private apiKey: string,
     private language = 'en',
     private keyterms: string[] = [],
+    private languageHints: string[] = [],
   ) {
     super();
   }
@@ -290,9 +312,11 @@ export class DeepgramSession extends EventEmitter {
     this.emit('status', 'connecting');
     this.abort = new AbortController();
     const client = new DeepgramClient({ apiKey: this.apiKey });
+    const hints = this.language === 'multi' && this.languageHints.length ? this.languageHints : undefined;
     const conn = await client.listen.v1.connect({
       model: 'nova-3',
       language: this.language,
+      language_hint: hints,
       encoding: 'linear16',
       sample_rate: 16000,
       channels: 2,
@@ -301,7 +325,7 @@ export class DeepgramSession extends EventEmitter {
       interim_results: 'true',
       smart_format: 'true',
       punctuate: 'true',
-      endpointing: 300,
+      endpointing: 500,
       queryParams: this.keyterms.length ? { keyterm: this.keyterms } : undefined,
       abortSignal: this.abort.signal,
     });

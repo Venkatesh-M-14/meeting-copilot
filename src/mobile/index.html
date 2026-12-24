@@ -97,6 +97,21 @@
         user-select: none;
       }
       .convo-bar strong { color: #d1d5db; font-weight: 600; }
+      .convo-bar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .convo-copy-btn {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        color: #d1d5db;
+        font-size: 10.5px;
+        padding: 2px 9px;
+        cursor: pointer;
+      }
+      .convo-copy-btn:active { opacity: 0.75; }
       .convo-list {
         height: 92px;
         overflow-y: auto;
@@ -399,7 +414,10 @@
       <section id="convoPanel" class="convo-panel">
         <div id="convoToggle" class="convo-bar">
           <span><strong>Live Transcript</strong> · Speaker / User</span>
-          <span id="convoHint">Hide ▴</span>
+          <span class="convo-bar-right">
+            <button id="convoCopy" class="convo-copy-btn" type="button">Copy</button>
+            <span id="convoHint">Hide ▴</span>
+          </span>
         </div>
         <div id="convoList" class="convo-list">
           <div class="convo-empty">Waiting for speech…</div>
@@ -467,6 +485,27 @@
         $('convoToggle').addEventListener('click', () => {
           const collapsed = convoPanel.classList.toggle('collapsed');
           convoHint.textContent = collapsed ? 'Show ▾' : 'Hide ▴';
+        });
+        $('convoCopy').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const lines = finals.map((l) => {
+            const ts = new Date(l.at || Date.now()).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const lbl = l.channel === 'me' ? '[User]' : (l.speaker ? '[Speaker ' + l.speaker + ']' : '[Speaker]');
+            return '[' + ts + '] ' + lbl + ' ' + l.text;
+          });
+          for (const ch of ['others', 'me']) {
+            if (interim[ch]) {
+              const lbl = ch === 'me' ? '[User]' : '[Speaker]';
+              lines.push(lbl + ' ' + interim[ch]);
+            }
+          }
+          const btn = $('convoCopy');
+          if (!lines.length) {
+            btn.textContent = 'Empty';
+            setTimeout(() => { btn.textContent = 'Copy'; }, 1000);
+            return;
+          }
+          void copyText(lines.join('\n'), btn);
         });
 
         function isNearBottom(el, threshold = 110) {
@@ -737,14 +776,14 @@
             prev.at = line.at;
           } else {
             finals.push({ channel: line.channel, speaker: line.speaker, text, at: line.at });
-            if (finals.length > 30) finals.shift();
+            if (finals.length > 500) finals.shift();
           }
         }
 
         function paintTranscript() {
           const stick = isNearBottom(convoList, 60);
           convoList.replaceChildren();
-          const rows = finals.slice(-10).map((l) => ({
+          const rows = finals.slice(-30).map((l) => ({
             channel: l.channel,
             label: l.channel === 'me' ? 'User:' : (l.speaker ? 'Speaker ' + l.speaker + ':' : 'Speaker:'),
             text: l.text,

@@ -5,6 +5,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   desktopCapturer,
   globalShortcut,
   ipcMain,
@@ -23,8 +24,24 @@ import dotenv from 'dotenv';
 import QRCode from 'qrcode';
 import { CompanionServer } from './server';
 import { captureActiveDisplay, screenPermissionStatus } from './capture';
-import { DeepgramSession, OutputRouter, llmConfigFromEnv, parseKeyterms } from '../src/services/aiRouter';
-import type { AppState, ClientCommand, HudView, OutputMode, RouterEvent, ShortcutConfig, SttStatus } from '../src/shared/types';
+import {
+  DeepgramSession,
+  OutputRouter,
+  formatLineTag,
+  llmConfigFromEnv,
+  parseKeyterms,
+  parseLanguageHints,
+} from '../src/services/aiRouter';
+import type {
+  AppState,
+  ClientCommand,
+  HudView,
+  OutputMode,
+  RouterEvent,
+  ShortcutConfig,
+  SttStatus,
+  TranscriptLine,
+} from '../src/shared/types';
 
 dotenv.config({ path: path.join(app.getAppPath(), '.env'), quiet: true });
 
@@ -74,6 +91,7 @@ const rawAudioWindowSec = Number(process.env.AUDIO_WINDOW_SECONDS);
 const AUDIO_WINDOW_SECONDS =
   Number.isFinite(rawAudioWindowSec) && rawAudioWindowSec > 0 ? Math.min(300, Math.max(10, Math.round(rawAudioWindowSec))) : 60;
 const DEEPGRAM_KEYTERMS = parseKeyterms(process.env.DEEPGRAM_KEYTERMS);
+const DEEPGRAM_LANGUAGE_HINTS = parseLanguageHints(process.env.DEEPGRAM_LANGUAGE_HINTS);
 
 const llm = llmConfigFromEnv();
 const router = new OutputRouter(llm, AUDIO_WINDOW_SECONDS * 1000);
@@ -81,6 +99,7 @@ const stt = new DeepgramSession(
   process.env.DEEPGRAM_API_KEY ?? '',
   process.env.DEEPGRAM_LANGUAGE || 'en',
   DEEPGRAM_KEYTERMS,
+  DEEPGRAM_LANGUAGE_HINTS,
 );
 
 const state: AppState = {
@@ -109,7 +128,47 @@ let recapping = false;
 let refining = false;
 let standbyPausedMobile = false;
 let isQuitting = false;
+let transcriptLogPath: string | null = null;
 const shortcutCooldown = new Map<string, number>();
+
+function getTranscriptLogPath(rotate = false): string {
+  const dir = path.join(app.getPath('userData'), 'transcripts');
+  fs.mkdirSync(dir, { recursive: true });
+  if (!transcriptLogPath || rotate) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    transcriptLogPath = path.join(dir, `session-${stamp}.txt`);
+  }
+  return transcriptLogPath;
+}
+
+function appendTranscriptLine(line: TranscriptLine) {
+  if (!line.isFinal || !line.text.trim()) return;
+  const ts = new Date(line.at).toLocaleTimeString([], {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const row = `[${ts}] ${formatLineTag(line)} ${line.text.trim()}\n`;
+  void fs.promises.appendFile(getTranscriptLogPath(), row, 'utf8').catch((err) => {
+    console.warn('[transcript-log] failed to write line:', (err as Error).message);
+  });
+}
+
+function copyTranscriptToClipboard(): { ok: boolean } {
+  const text = router.transcript.fullWithTimestamps();
+  if (!text) return { ok: false };
+  clipboard.writeText(text);
+  return { ok: true };
+}
+
+function openTranscriptLog(): Promise<string> {
+  const filePath = getTranscriptLogPath();
+  if (!fs.existsSync(filePath)) {
+    fs.writeFileSync(filePath, router.transcript.fullWithTimestamps(), 'utf8');
+  }
+  return shell.openPath(filePath);
+}
 
 const companion = new CompanionServer({
   port: COMPANION_PORT,
@@ -118,7 +177,7 @@ const companion = new CompanionServer({
   onClientConnected: (ws) => {
     companion.send(ws, { type: 'state', state });
     companion.send(ws, { type: 'history', cards: router.history() });
-    companion.send(ws, { type: 'transcriptHistory', lines: router.transcript.recentLines(5 * 60_000) });
+    companion.send(ws, { type: 'transcriptHistory', lines: router.transcript.recentLines(3 * 60 * 60_000) });
     closeQrWindow();
     if (state.mode === 'mobile') hud?.hide();
   },
@@ -130,7 +189,10 @@ const companion = new CompanionServer({
 
 router.setDesktopSink((event) => sendToHud(event));
 
-stt.on('transcript', (line) => router.onTranscript(line));
+stt.on('transcript', (line) => {
+  router.onTranscript(line);
+  appendTranscriptLine(line);
+});
 stt.on('status', (status: SttStatus, detail?: string) => {
   state.sttStatus = status;
   if (status === 'error' && detail) console.error('[deepgram]', detail);
@@ -502,6 +564,7 @@ async function handleCommand(cmd: ClientCommand) {
     return;
   }
   await router.handle(cmd);
+  if (cmd.type === 'reset') getTranscriptLogPath(true);
 }
 
 function clearHistoryOnly() {
@@ -615,6 +678,8 @@ function updateTray() {
       { label: `Audio Q (last ${AUDIO_WINDOW_SECONDS}s)`, accelerator: accel(shortcuts.recap), click: () => void triggerRecap() },
       { label: 'Clear all history', accelerator: accel(shortcuts.clearHistory), click: clearHistoryOnly },
       { label: 'Clear & hide', accelerator: accel(shortcuts.clear), click: clearAndCollapse },
+      { label: 'Copy full transcript', click: () => void copyTranscriptToClipboard() },
+      { label: 'Open transcript log…', click: () => void openTranscriptLog() },
       { label: 'New meeting (clear transcript & notes)', click: () => void handleCommand({ type: 'reset' }) },
       { type: 'separator' },
       {
@@ -734,6 +799,8 @@ function registerIpc() {
 
   ipcMain.on('router:command', (_e, cmd: ClientCommand) => void handleCommand(cmd));
   ipcMain.on('capture:snapshot', (_e, question: string) => void takeSnapshot(question));
+  ipcMain.handle('transcript:copy', () => copyTranscriptToClipboard());
+  ipcMain.handle('transcript:open-log', () => openTranscriptLog());
 
   ipcMain.on('ui:click-through', (_e, on: boolean) => setClickThrough(on));
   ipcMain.on('ui:pointer-capture', (_e, on: boolean) => {

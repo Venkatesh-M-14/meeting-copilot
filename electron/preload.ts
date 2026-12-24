@@ -31,6 +31,8 @@ const api = {
 
   command: (cmd: ClientCommand) => ipcRenderer.send('router:command', cmd),
   snapshot: (question?: string) => ipcRenderer.send('capture:snapshot', question ?? ''),
+  copyTranscript: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('transcript:copy'),
+  openTranscriptLog: (): Promise<string> => ipcRenderer.invoke('transcript:open-log'),
 
   setClickThrough: (on: boolean) => ipcRenderer.send('ui:click-through', on),
   /** While the pointer is over the HUD's unlock handle, temporarily accept mouse input. */

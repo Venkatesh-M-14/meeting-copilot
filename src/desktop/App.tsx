@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
   Eraser,
   EyeOff,
+  FileText,
   FlaskConical,
   ListChecks,
   ListTree,
@@ -102,6 +105,7 @@ export default function App() {
   const [levels, setLevels] = useState<AudioLevels>({ mic: false, system: false });
   const [liveLine, setLiveLine] = useState<{ tag: string; text: string; isFinal: boolean; channel: 'me' | 'others' } | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -160,6 +164,14 @@ export default function App() {
     window.copilot.setView('expanded');
     scheduleAutoCollapse();
   }, [scheduleAutoCollapse]);
+
+  const handleCopyTranscript = useCallback(async () => {
+    const res = await window.copilot.copyTranscript();
+    if (res?.ok) {
+      setCopiedTranscript(true);
+      window.setTimeout(() => setCopiedTranscript(false), 1500);
+    }
+  }, []);
 
   const flushTokens = useCallback(() => {
     tokenRafRef.current = null;
@@ -615,6 +627,13 @@ export default function App() {
                 <span className="text-zinc-500">Listening for [User] and [Speaker] speech…</span>
               )}
             </span>
+            <button
+              onClick={() => void handleCopyTranscript()}
+              aria-label="Copy full raw transcript"
+              className="no-drag shrink-0 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-white/10"
+            >
+              {copiedTranscript ? 'Copied' : 'Copy Log'}
+            </button>
           </div>
         )}
 
@@ -734,6 +753,19 @@ export default function App() {
                   label={`Refine / Shorter JS (${prettyAccel(state.shortcuts.refine)} or Alt+Enter)`}
                 >
                   <Wand2 size={11} /> Refine JS
+                </Chip>
+                <Chip
+                  onClick={() => void handleCopyTranscript()}
+                  label="Copy full raw [Speaker] / [User] transcript"
+                >
+                  {copiedTranscript ? <Check size={11} /> : <Copy size={11} />}
+                  {copiedTranscript ? 'Copied' : 'Copy Log'}
+                </Chip>
+                <Chip
+                  onClick={() => void window.copilot.openTranscriptLog()}
+                  label="Open saved session transcript file"
+                >
+                  <FileText size={11} /> Open Log
                 </Chip>
                 <Chip
                   onClick={() => send({ type: 'clear' })}

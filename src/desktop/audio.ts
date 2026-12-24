@@ -93,7 +93,15 @@ export class AudioManager {
 
       const merger = ctx.createChannelMerger(2);
       ctx.createMediaStreamSource(mic).connect(merger, 0, 0);
-      if (system) ctx.createMediaStreamSource(system).connect(merger, 0, 1);
+      if (system) {
+        // Downmix stereo system loopback / BlackHole 2ch into mono before Channel 1 so neither speaker channel is dropped.
+        const sysMono = ctx.createGain();
+        sysMono.channelCount = 1;
+        sysMono.channelCountMode = 'explicit';
+        sysMono.channelInterpretation = 'speakers';
+        ctx.createMediaStreamSource(system).connect(sysMono);
+        sysMono.connect(merger, 0, 1);
+      }
 
       const node = new AudioWorkletNode(ctx, 'pcm-interleaver', {
         numberOfInputs: 1,
